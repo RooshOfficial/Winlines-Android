@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Winlines</title>
+<meta name="description" content="Line up five coloured balls to clear them. Fill the board and it is over.">
+<meta name="theme-color" content="#E8E2D4">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+/* Winlines — a parchment board with sunken wells. Two typefaces: an old-style
+   serif for voice, a tabular mono for anything numeric. */
+
+:root {
+  --paper: #E8E2D4;
+  --board: #D8CEB9;
+  --well: #C6BBA1;
+  --rule: #B3A688;
+  --ink: #2A2622;
+  --ink-soft: #6B6155;
+  --lacquer: #7A1F2B;
+
+  --cell: 44px;
+  --gap: 5px;
+  --shell: 520px;
+
+  --font-ui: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-num: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Consolas, monospace;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(100%, var(--shell));
+}
+
+/* header */
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0 2px; }
+.brand { font-size: clamp(20px, 5.4vw, 28px); font-weight: 500; letter-spacing: .02em; line-height: 1; margin: 0; }
+.brand em { font-style: normal; color: var(--lacquer); }
+.tagline { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin: 5px 0 0; }
+.scores { display: flex; gap: 14px; text-align: right; }
+.score-key { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); display: block; }
+.score-value { font-family: var(--font-num); font-size: clamp(19px, 5vw, 25px); line-height: 1.1; font-variant-numeric: tabular-nums; }
+#score { color: var(--lacquer); }
+
+/* board */
+.plate {
+  align-self: center;
+  background: var(--board);
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -2px 6px rgba(0,0,0,.1), 0 2px 0 rgba(0,0,0,.07);
+}
+.grid { display: grid; gap: var(--gap); }
+
+.cell {
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--well);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 2px 3px rgba(0,0,0,.17), inset 0 -1px 0 rgba(255,255,255,.32);
+}
+.cell:focus-visible { outline: 2px solid var(--lacquer); outline-offset: 2px; }
+
+.ball {
+  width: 78%;
+  height: 78%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 29%, rgba(255,255,255,.58), rgba(255,255,255,0) 47%), var(--ball-colour);
+  box-shadow: inset 0 -2px 4px rgba(0,0,0,.34), 0 2px 3px rgba(0,0,0,.26);
+  animation: arrive .22s cubic-bezier(.34, 1.5, .64, 1);
+}
+.ball.seed { width: 32%; height: 32%; opacity: .62; box-shadow: none; animation: none; }
+.ball.held { animation: bob .55s ease-in-out infinite; }
+.ball.clear { animation: sink .26s ease-in forwards; }
+
+@keyframes arrive { from { transform: scale(.1); } to { transform: scale(1); } }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-22%) scale(1.04); } }
+@keyframes sink { to { transform: scale(.15); opacity: 0; } }
+
+/* controls */
+.tray { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; }
+.upnext { display: flex; align-items: center; gap: 9px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); }
+.upnext span { display: flex; gap: 6px; }
+.upnext i {
+  width: 16px; height: 16px; border-radius: 50%; display: block;
+  background: radial-gradient(circle at 34% 29%, rgba(255,255,255,.55), rgba(255,255,255,0) 47%), var(--ball-colour);
+  box-shadow: inset 0 -1px 2px rgba(0,0,0,.3);
+}
+.actions { display: flex; gap: 7px; }
+
+button.action {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  padding: 6px 11px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+button.action:hover { background: rgba(255,255,255,.4); }
+button.action:active { transform: translateY(1px); }
+button.action:disabled { opacity: .38; cursor: default; }
+button.action:focus-visible { outline: 2px solid var(--lacquer); outline-offset: 2px; }
+
+.note { text-align: center; font-size: 13px; color: var(--ink-soft); min-height: 19px; margin: 0; padding: 0 4px; }
+
+/* game over */
+.veil {
+  position: fixed;
+  inset: 0;
+  background: rgba(232, 226, 212, .93);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  padding: 24px;
+  z-index: 9;
+}
+.veil.on { display: flex; }
+.veil h2 { font-size: clamp(24px, 7vw, 34px); margin: 0; font-weight: 500; }
+.veil .final { font-family: var(--font-num); font-size: clamp(38px, 12vw, 58px); color: var(--lacquer); margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.veil p { color: var(--ink-soft); font-size: 14px; margin: 0 0 14px; max-width: 34ch; line-height: 1.5; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ball, .ball.held, .ball.clear { animation: none !important; }
+  .ball.clear { opacity: 0; }
+}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1 class="brand">Win<em>lines</em></h1>
+      <p class="tagline">Five in a row</p>
+    </div>
+    <div class="scores">
+      <div><span class="score-key">Score</span><span class="score-value" id="score">0</span></div>
+      <div><span class="score-key">Best</span><span class="score-value" id="best">0</span></div>
+    </div>
+  </div>
+
+  <div class="plate">
+    <div class="grid" id="grid" role="grid" aria-label="Winlines board"></div>
+  </div>
+
+  <div class="tray">
+    <div class="upnext">Next<span id="next"></span></div>
+    <div class="actions">
+      <button class="action" id="undo" disabled>Undo</button>
+      <button class="action" id="sound" aria-pressed="true">Sound on</button>
+      <button class="action" id="fresh">New game</button>
+    </div>
+  </div>
+
+  <p class="note" id="note">Tap a ball, then tap an empty well to move it.</p>
+</div>
+
+<div class="veil" id="veil">
+  <h2>Board full</h2>
+  <div class="final" id="final-score">0</div>
+  <p id="final-note">No empty wells left, and nothing lines up.</p>
+  <button class="action" id="again">Play again</button>
+</div>
+
+<script>
+/** Tunable constants and the ball palette. */
+(function (root) {
+  "use strict";
+  var WL = (root.WL = root.WL || {});
+
+  WL.config = {
+    size: 9,
+    lineLength: 5,
+    dropsPerTurn: 3,
+    openingBalls: 5,
+
+    stepMs: 42,
+    settleMs: 300,
+    dropMs: 200,
+
+    palette: [
+      { hex: "#A32B33", name: "red" },
+      { hex: "#1F7A5C", name: "green" },
+      { hex: "#2F4A8C", name: "blue" },
+      { hex: "#D98A15", name: "amber" },
+      { hex: "#6B3A7A", name: "plum" },
+      { hex: "#17798C", name: "teal" },
+      { hex: "#C2557A", name: "rose" }
+    ],
+
+    copy: {
+      idle: "Tap a ball, then tap an empty well to move it.",
+      holding: "Now tap an empty well. The path must be clear.",
+      blocked: "Blocked \u2014 balls slide, they never jump.",
+      nothingHeld: "Pick up a ball first.",
+      undone: "Move taken back."
+    }
+  };
+})(typeof self !== "undefined" ? self : this);
+</script>
+<script>
+/**
+ * Winlines board rules.
+ *
+ * Pure logic only: no DOM, no timers, no audio. Everything here is a plain
+ * function of the grid, which is what makes it directly testable under Node.
+ *
+ * The grid is a flat array of `size * size` integers. -1 means an empty well;
+ * 0..(colours-1) identifies a ball colour.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else (root.WL = root.WL || {}).Board = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  var DIRS = [[0, 1], [1, 0], [1, 1], [1, -1]];
+  var STEPS = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+
+  function Board(opts) {
+    opts = opts || {};
+    this.size = opts.size || 9;
+    this.lineLength = opts.lineLength || 5;
+    this.colours = opts.colours || 7;
+    this.cells = this.size * this.size;
+    this.rng = opts.rng || Math.random;
+    this.grid = new Array(this.cells).fill(-1);
+  }
+
+  Board.prototype.reset = function () {
+    this.grid = new Array(this.cells).fill(-1);
+    return this;
+  };
+
+  Board.prototype.at = function (row, col) {
+    return row * this.size + col;
+  };
+
+  Board.prototype.rowCol = function (index) {
+    return [Math.floor(index / this.size), index % this.size];
+  };
+
+  Board.prototype.isEmpty = function (index) {
+    return this.grid[index] < 0;
+  };
+
+  Board.prototype.emptyCells = function () {
+    var out = [];
+    for (var i = 0; i < this.cells; i++) if (this.grid[i] < 0) out.push(i);
+    return out;
+  };
+
+  Board.prototype.isFull = function () {
+    return this.emptyCells().length === 0;
+  };
+
+  Board.prototype.randomInt = function (n) {
+    return Math.floor(this.rng() * n);
+  };
+
+  /** Choose up to `count` distinct empty cells, each paired with a colour. */
+  Board.prototype.planDrops = function (count) {
+    var free = this.emptyCells();
+    var plan = [];
+    for (var i = 0; i < count && free.length; i++) {
+      plan.push({
+        colour: this.randomInt(this.colours),
+        cell: free.splice(this.randomInt(free.length), 1)[0]
+      });
+    }
+    return plan;
+  };
+
+  /**
+   * Apply a drop plan. A planned cell may have been taken since the plan was
+   * made, in which case the ball is relocated to any free well.
+   * Returns the cells actually filled.
+   */
+  Board.prototype.applyDrops = function (plan) {
+    var placed = [];
+    for (var i = 0; i < plan.length; i++) {
+      var cell = plan[i].cell;
+      if (this.grid[cell] >= 0) {
+        var free = this.emptyCells();
+        if (!free.length) break;
+        cell = free[this.randomInt(free.length)];
+      }
+      this.grid[cell] = plan[i].colour;
+      placed.push(cell);
+    }
+    return placed;
+  };
+
+  /**
+   * Every cell belonging to a run of `lineLength` or more through `index`,
+   * checked across, down, and both diagonals. Returns [] if nothing qualifies.
+   * Where two runs intersect, the shared cell appears once.
+   */
+  Board.prototype.runsFrom = function (index) {
+    var colour = this.grid[index];
+    if (colour < 0) return [];
+
+    var pos = this.rowCol(index);
+    var size = this.size;
+    var hits = Object.create(null);
+
+    for (var d = 0; d < DIRS.length; d++) {
+      var run = [index];
+      for (var s = -1; s <= 1; s += 2) {
+        var r = pos[0] + DIRS[d][0] * s;
+        var c = pos[1] + DIRS[d][1] * s;
+        while (r >= 0 && r < size && c >= 0 && c < size && this.grid[r * size + c] === colour) {
+          run.push(r * size + c);
+          r += DIRS[d][0] * s;
+          c += DIRS[d][1] * s;
+        }
+      }
+      if (run.length >= this.lineLength) {
+        for (var k = 0; k < run.length; k++) hits[run[k]] = true;
+      }
+    }
+
+    return Object.keys(hits).map(Number);
+  };
+
+  /** Runs formed by any of the given cells, de-duplicated. */
+  Board.prototype.runsFromAny = function (indices) {
+    var hits = Object.create(null);
+    for (var i = 0; i < indices.length; i++) {
+      var run = this.runsFrom(indices[i]);
+      for (var k = 0; k < run.length; k++) hits[run[k]] = true;
+    }
+    return Object.keys(hits).map(Number);
+  };
+
+  /** Points for clearing `n` balls at once. Long lines pay disproportionately. */
+  Board.prototype.payout = function (n) {
+    var over = n - this.lineLength;
+    return 10 + over * 6 + over * over * 2;
+  };
+
+  Board.prototype.remove = function (indices) {
+    for (var i = 0; i < indices.length; i++) this.grid[indices[i]] = -1;
+  };
+
+  /**
+   * Shortest route of empty wells from `from` to `to`, inclusive of both ends.
+   * Balls slide orthogonally and never jump, so a blocked board returns null.
+   * Breadth-first, which makes the returned route the shortest available.
+   */
+  Board.prototype.route = function (from, to) {
+    if (from === to) return [from];
+    if (this.grid[to] >= 0) return null;
+
+    var size = this.size;
+    var prev = new Array(this.cells).fill(-2);
+    var queue = [from];
+    var head = 0;
+    prev[from] = -1;
+
+    while (head < queue.length) {
+      var current = queue[head++];
+      if (current === to) break;
+      var pos = this.rowCol(current);
+
+      for (var s = 0; s < STEPS.length; s++) {
+        var r = pos[0] + STEPS[s][0];
+        var c = pos[1] + STEPS[s][1];
+        if (r < 0 || r >= size || c < 0 || c >= size) continue;
+        var next = r * size + c;
+        if (prev[next] !== -2 || this.grid[next] >= 0) continue;
+        prev[next] = current;
+        queue.push(next);
+      }
+    }
+
+    if (prev[to] === -2) return null;
+
+    var path = [];
+    var node = to;
+    while (node !== -1) {
+      path.unshift(node);
+      node = prev[node];
+    }
+    return path;
+  };
+
+  /** Move a ball, assuming the caller has already checked the route. */
+  Board.prototype.move = function (from, to) {
+    this.grid[to] = this.grid[from];
+    this.grid[from] = -1;
+  };
+
+  Board.prototype.snapshot = function () {
+    return this.grid.slice();
+  };
+
+  Board.prototype.restore = function (snapshot) {
+    this.grid = snapshot.slice();
+  };
+
+  return Board;
+});
+</script>
+<script>
+/**
+ * Best score persistence. Wrapped because localStorage throws rather than
+ * returning null in private browsing and on some file:// origins.
+ */
+(function (root) {
+  "use strict";
+  var WL = (root.WL = root.WL || {});
+  var memory = {};
+
+  WL.storage = {
+    get: function (key, fallback) {
+      try {
+        var value = root.localStorage.getItem(key);
+        return value === null ? fallback : value;
+      } catch (e) {
+        return key in memory ? memory[key] : fallback;
+      }
+    },
+    set: function (key, value) {
+      memory[key] = String(value);
+      try {
+        root.localStorage.setItem(key, String(value));
+      } catch (e) {}
+    }
+  };
+})(typeof self !== "undefined" ? self : this);
+</script>
+<script>
+/**
+ * Synthesised effects. No audio files ship with the game, so it stays small
+ * and works offline. Every call is guarded: a blocked or missing AudioContext
+ * must never interrupt play.
+ */
+(function (root) {
+  "use strict";
+  var WL = (root.WL = root.WL || {});
+  var ctx = null;
+  var enabled = true;
+
+  function tone(freq, seconds, shape, volume) {
+    if (!enabled) return;
+    try {
+      var Ctor = root.AudioContext || root.webkitAudioContext;
+      if (!Ctor) return;
+      if (!ctx) ctx = new Ctor();
+      if (ctx.state === "suspended") ctx.resume();
+
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = shape || "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(volume || 0.09, ctx.currentTime + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + seconds);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + seconds + 0.02);
+    } catch (e) {}
+  }
+
+  WL.audio = {
+    get enabled() { return enabled; },
+    set enabled(on) { enabled = !!on; },
+    lift: function () { tone(660, 0.05, "triangle", 0.05); },
+    land: function () { tone(392, 0.07, "sine", 0.05); },
+    blocked: function () { tone(150, 0.12, "sawtooth", 0.05); },
+    drop: function () { tone(220, 0.09, "sine", 0.05); },
+    toggle: function () { tone(587, 0.08, "triangle", 0.06); },
+    clear: function (steps) {
+      var notes = [523, 659, 784, 880, 1047];
+      for (var i = 0; i < Math.min(steps, notes.length); i++) {
+        (function (k) { setTimeout(function () { tone(notes[k], 0.28, "triangle", 0.08); }, k * 70); })(i);
+      }
+    },
+    gameOver: function () {
+      for (var i = 0; i < 3; i++) {
+        (function (k) { setTimeout(function () { tone(330 - k * 60, 0.3, "triangle", 0.07); }, k * 160); })(i);
+      }
+    }
+  };
+})(typeof self !== "undefined" ? self : this);
+</script>
+<script>
+/**
+ * Everything that touches the DOM. The view knows how to draw a board and
+ * animate it, but holds no game state and decides nothing about the rules.
+ */
+(function (root) {
+  "use strict";
+  var WL = (root.WL = root.WL || {});
+
+  function View(doc, config, handlers) {
+    this.doc = doc;
+    this.config = config;
+    this.handlers = handlers || {};
+    this.cells = [];
+
+    this.el = {
+      grid: doc.getElementById("grid"),
+      next: doc.getElementById("next"),
+      score: doc.getElementById("score"),
+      best: doc.getElementById("best"),
+      note: doc.getElementById("note"),
+      undo: doc.getElementById("undo"),
+      sound: doc.getElementById("sound"),
+      fresh: doc.getElementById("fresh"),
+      again: doc.getElementById("again"),
+      veil: doc.getElementById("veil"),
+      finalScore: doc.getElementById("final-score"),
+      finalNote: doc.getElementById("final-note")
+    };
+  }
+
+  View.prototype.build = function () {
+    var self = this;
+    var total = this.config.size * this.config.size;
+
+    for (var i = 0; i < total; i++) {
+      var cell = this.doc.createElement("button");
+      cell.className = "cell";
+      cell.type = "button";
+      cell.dataset.index = i;
+      cell.addEventListener("click", function (event) {
+        if (self.handlers.onCell) self.handlers.onCell(+event.currentTarget.dataset.index);
+      });
+      this.el.grid.appendChild(cell);
+      this.cells.push(cell);
+    }
+
+    this.el.grid.style.gridTemplateColumns = "repeat(" + this.config.size + ", var(--cell))";
+    this.fit();
+    return this;
+  };
+
+  /** Size the board so it always fits the viewport, phone or desktop. */
+  View.prototype.fit = function () {
+    var size = this.config.size;
+    var gap = 5;
+    var padding = 24;
+    var width = Math.min(root.innerWidth - 24, 520);
+    var byWidth = (width - padding - (size - 1) * gap) / size;
+    var byHeight = (root.innerHeight - 250 - padding - (size - 1) * gap) / size;
+    var cell = Math.max(26, Math.min(52, Math.floor(Math.min(byWidth, byHeight))));
+
+    var style = this.doc.documentElement.style;
+    style.setProperty("--cell", cell + "px");
+    style.setProperty("--shell", cell * size + (size - 1) * gap + padding + "px");
+  };
+
+  View.prototype.makeBall = function (colour, extraClass) {
+    var ball = this.doc.createElement("div");
+    ball.className = "ball" + (extraClass ? " " + extraClass : "");
+    ball.style.setProperty("--ball-colour", this.config.palette[colour].hex);
+    ball.dataset.colour = colour;
+    return ball;
+  };
+
+  View.prototype.ballAt = function (index) {
+    return this.cells[index].querySelector(".ball:not(.seed)");
+  };
+
+  View.prototype.describe = function (board, index) {
+    var pos = board.rowCol(index);
+    var where = "row " + (pos[0] + 1) + ", column " + (pos[1] + 1);
+    var colour = board.grid[index];
+    this.cells[index].setAttribute(
+      "aria-label",
+      colour < 0 ? "empty well, " + where : this.config.palette[colour].name + " ball, " + where
+    );
+  };
+
+  /** Redraw every well from board state, plus the faint markers for next turn. */
+  View.prototype.render = function (board, queue) {
+    for (var i = 0; i < board.cells; i++) {
+      var present = this.cells[i].firstChild;
+      var colour = board.grid[i];
+
+      if (colour < 0) {
+        if (present && !present.classList.contains("clear")) this.cells[i].removeChild(present);
+      } else if (!present || present.classList.contains("seed") || +present.dataset.colour !== colour) {
+        this.cells[i].innerHTML = "";
+        this.cells[i].appendChild(this.makeBall(colour));
+      }
+      this.describe(board, i);
+    }
+
+    for (var q = 0; q < queue.length; q++) {
+      var slot = queue[q];
+      if (board.grid[slot.cell] < 0 && !this.cells[slot.cell].firstChild) {
+        this.cells[slot.cell].appendChild(this.makeBall(slot.colour, "seed"));
+      }
+    }
+
+    this.el.next.innerHTML = "";
+    for (var n = 0; n < queue.length; n++) {
+      var pip = this.doc.createElement("i");
+      pip.style.setProperty("--ball-colour", this.config.palette[queue[n].colour].hex);
+      this.el.next.appendChild(pip);
+    }
+  };
+
+  View.prototype.select = function (index) {
+    var ball = this.ballAt(index);
+    if (ball) ball.classList.add("held");
+  };
+
+  View.prototype.deselect = function (index) {
+    if (index < 0) return;
+    var ball = this.ballAt(index);
+    if (ball) ball.classList.remove("held");
+  };
+
+  /** Slide a ball along a route, one well per frame, then hand back control. */
+  View.prototype.walk = function (route, done) {
+    var self = this;
+    var ball = this.ballAt(route[0]);
+    if (!ball) return done();
+    ball.classList.remove("held");
+
+    var step = 1;
+    var timer = setInterval(function () {
+      if (step >= route.length) {
+        clearInterval(timer);
+        return done();
+      }
+      var cell = self.cells[route[step]];
+      var seed = cell.querySelector(".seed");
+      if (seed) seed.remove();
+      cell.appendChild(ball);
+      step++;
+    }, this.config.stepMs);
+  };
+
+  View.prototype.clear = function (indices) {
+    for (var i = 0; i < indices.length; i++) {
+      var ball = this.cells[indices[i]].firstChild;
+      if (!ball) continue;
+      ball.classList.remove("held");
+      ball.classList.add("clear");
+      (function (node) {
+        setTimeout(function () {
+          if (node.parentNode) node.parentNode.removeChild(node);
+        }, 280);
+      })(ball);
+    }
+  };
+
+  View.prototype.wipe = function () {
+    for (var i = 0; i < this.cells.length; i++) this.cells[i].innerHTML = "";
+  };
+
+  View.prototype.setScore = function (score, best) {
+    this.el.score.textContent = score;
+    this.el.best.textContent = best;
+  };
+
+  View.prototype.setNote = function (text) {
+    this.el.note.textContent = text;
+  };
+
+  View.prototype.setUndoEnabled = function (on) {
+    this.el.undo.disabled = !on;
+  };
+
+  View.prototype.isUndoEnabled = function () {
+    return !this.el.undo.disabled;
+  };
+
+  View.prototype.setSoundLabel = function (on) {
+    this.el.sound.textContent = on ? "Sound on" : "Sound off";
+    this.el.sound.setAttribute("aria-pressed", String(on));
+  };
+
+  View.prototype.showGameOver = function (score, isBest) {
+    this.el.finalScore.textContent = score;
+    this.el.finalNote.textContent = isBest
+      ? "A new best. Nothing left to line up."
+      : "No empty wells left, and nothing lines up.";
+    this.el.veil.classList.add("on");
+  };
+
+  View.prototype.hideGameOver = function () {
+    this.el.veil.classList.remove("on");
+  };
+
+  WL.View = View;
+})(typeof self !== "undefined" ? self : this);
+</script>
+<script>
+/**
+ * Turn flow and input handling. This module owns the mutable game state and
+ * drives the board rules and the view; neither of those knows about the other.
+ *
+ * A turn goes: pick up a ball, drop it on a reachable well, and then either
+ * a line clears (a free turn, nothing new drops) or three fresh balls arrive.
+ * The game ends when no empty wells remain.
+ */
+(function (root) {
+  "use strict";
+  var WL = (root.WL = root.WL || {});
+
+  var BEST_KEY = "winlines.best";
+  var SOUND_KEY = "winlines.sfx";
+
+  function Game(doc, config) {
+    this.config = config;
+    this.board = new WL.Board({
+      size: config.size,
+      lineLength: config.lineLength,
+      colours: config.palette.length
+    });
+
+    this.queue = [];
+    this.score = 0;
+    this.best = parseInt(WL.storage.get(BEST_KEY, "0"), 10) || 0;
+    this.held = -1;
+    this.busy = false;
+    this.over = false;
+    this.undoPoint = null;
+
+    var self = this;
+    this.view = new WL.View(doc, config, {
+      onCell: function (index) { self.onCell(index); }
+    });
+  }
+
+  Game.prototype.start = function () {
+    var self = this;
+    this.view.build();
+
+    WL.audio.enabled = WL.storage.get(SOUND_KEY, "1") === "1";
+    this.view.setSoundLabel(WL.audio.enabled);
+
+    this.view.el.fresh.addEventListener("click", function () { self.newGame(); });
+    this.view.el.again.addEventListener("click", function () { self.newGame(); });
+    this.view.el.undo.addEventListener("click", function () { self.undo(); });
+    this.view.el.sound.addEventListener("click", function () { self.toggleSound(); });
+
+    root.addEventListener("resize", function () { self.view.fit(); });
+    root.addEventListener("orientationchange", function () {
+      setTimeout(function () { self.view.fit(); }, 120);
+    });
+
+    this.view.doc.addEventListener("keydown", function (event) {
+      if (event.key === "n" || event.key === "N") self.newGame();
+      if ((event.key === "u" || event.key === "U") && self.view.isUndoEnabled()) self.undo();
+      if (event.key === "Escape") self.drop();
+    });
+
+    this.newGame();
+    return this;
+  };
+
+  Game.prototype.newGame = function () {
+    this.board.reset();
+    this.queue = [];
+    this.score = 0;
+    this.held = -1;
+    this.busy = false;
+    this.over = false;
+    this.undoPoint = null;
+
+    var opening = this.board.planDrops(this.config.openingBalls);
+    this.board.applyDrops(opening);
+    this.queue = this.board.planDrops(this.config.dropsPerTurn);
+
+    this.view.wipe();
+    this.view.hideGameOver();
+    this.view.setUndoEnabled(false);
+    this.view.setNote(this.config.copy.idle);
+    this.redraw();
+  };
+
+  Game.prototype.redraw = function () {
+    this.view.render(this.board, this.queue);
+    this.view.setScore(this.score, this.best);
+  };
+
+  /** End of turn: hand control back to the player. */
+  Game.prototype.settle = function () {
+    this.busy = false;
+    this.view.setUndoEnabled(!!this.undoPoint);
+    if (this.board.isFull()) this.finish();
+  };
+
+  Game.prototype.drop = function () {
+    if (this.held < 0) return;
+    this.view.deselect(this.held);
+    this.held = -1;
+    this.view.setNote(this.config.copy.idle);
+  };
+
+  Game.prototype.onCell = function (index) {
+    if (this.busy || this.over) return;
+
+    if (!this.board.isEmpty(index)) {
+      if (this.held === index) return this.drop();
+      this.view.deselect(this.held);
+      this.held = index;
+      this.view.select(index);
+      this.view.setNote(this.config.copy.holding);
+      WL.audio.lift();
+      return;
+    }
+
+    if (this.held < 0) {
+      this.view.setNote(this.config.copy.nothingHeld);
+      return;
+    }
+
+    var route = this.board.route(this.held, index);
+    if (!route) {
+      this.view.setNote(this.config.copy.blocked);
+      WL.audio.blocked();
+      return;
+    }
+
+    this.takeTurn(route, index);
+  };
+
+  Game.prototype.takeTurn = function (route, target) {
+    var self = this;
+
+    this.undoPoint = {
+      grid: this.board.snapshot(),
+      queue: this.queue.map(function (slot) { return { colour: slot.colour, cell: slot.cell }; }),
+      score: this.score
+    };
+
+    this.busy = true;
+    this.view.setUndoEnabled(false);
+
+    var from = this.held;
+    this.board.move(from, target);
+    this.held = -1;
+
+    this.view.walk(route, function () {
+      self.view.describe(self.board, from);
+      self.view.describe(self.board, target);
+      WL.audio.land();
+
+      var gained = self.harvest([target]);
+      setTimeout(function () {
+        if (gained) {
+          self.redraw();
+          self.settle();
+        } else {
+          self.dropNewBalls();
+        }
+      }, self.config.settleMs);
+    });
+  };
+
+  /** Clear any lines through the given cells and award the points. */
+  Game.prototype.harvest = function (seeds) {
+    var cleared = this.board.runsFromAny(seeds);
+    if (!cleared.length) return 0;
+
+    var gained = this.board.payout(cleared.length);
+    this.score += gained;
+    if (this.score > this.best) {
+      this.best = this.score;
+      WL.storage.set(BEST_KEY, this.best);
+    }
+
+    this.board.remove(cleared);
+    this.view.clear(cleared);
+    for (var i = 0; i < cleared.length; i++) this.view.describe(this.board, cleared[i]);
+
+    this.view.setScore(this.score, this.best);
+    this.view.setNote(
+      cleared.length + " cleared \u2014 " + gained + " points" +
+      (cleared.length > this.config.lineLength ? ". Long lines pay more." : ".")
+    );
+    WL.audio.clear(cleared.length - 2);
+    return gained;
+  };
+
+  Game.prototype.dropNewBalls = function () {
+    var self = this;
+    var placed = this.board.applyDrops(this.queue);
+
+    this.redraw();
+    WL.audio.drop();
+
+    setTimeout(function () {
+      self.harvest(placed);
+      self.queue = self.board.planDrops(self.config.dropsPerTurn);
+      setTimeout(function () {
+        self.redraw();
+        self.settle();
+      }, self.config.settleMs);
+    }, this.config.dropMs);
+  };
+
+  Game.prototype.undo = function () {
+    if (!this.undoPoint || this.busy) return;
+
+    this.board.restore(this.undoPoint.grid);
+    this.queue = this.undoPoint.queue;
+    this.score = this.undoPoint.score;
+    this.undoPoint = null;
+
+    this.held = -1;
+    this.over = false;
+    this.view.setUndoEnabled(false);
+    this.view.hideGameOver();
+    this.view.wipe();
+    this.redraw();
+    this.view.setNote(this.config.copy.undone);
+  };
+
+  Game.prototype.finish = function () {
+    this.over = true;
+    this.view.showGameOver(this.score, this.score >= this.best && this.score > 0);
+    WL.audio.gameOver();
+  };
+
+  Game.prototype.toggleSound = function () {
+    WL.audio.enabled = !WL.audio.enabled;
+    WL.storage.set(SOUND_KEY, WL.audio.enabled ? "1" : "0");
+    this.view.setSoundLabel(WL.audio.enabled);
+    if (WL.audio.enabled) WL.audio.toggle();
+  };
+
+  WL.Game = Game;
+
+  if (typeof document !== "undefined") {
+    var boot = function () {
+      new Game(document, WL.config).start();
+      try {
+        if (navigator.serviceWorker && location.protocol.indexOf("http") === 0) {
+          navigator.serviceWorker.register("sw.js").catch(function () {});
+        }
+      } catch (e) {}
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+    else boot();
+  }
+})(typeof self !== "undefined" ? self : this);
+</script>
+</body>
+</html>
